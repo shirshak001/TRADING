@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nifty 50 Automated Option Trading System</title>
+    <meta name="description" content="Automated Nifty 50 Options trading system with Kite Connect integration, live trading, backtesting, and Black-Scholes pricing.">
+    <!-- Inline SVG favicon — prevents 404 for /favicon.ico -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230d0b1e'/%3E%3Cpolyline points='4,22 10,14 16,18 22,10 28,10' fill='none' stroke='%238a5cf5' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='28' cy='10' r='2.5' fill='%2300f0a8'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="style.css">
+    <!-- TradingView Lightweight Charts CDN -->
+    <script src="https://unpkg.com/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header>
+            <div class="logo-section">
+                <h1>NIFTY 50 AUTO TRADER</h1>
+                <p>Backtest · Zerodha Kite Integration · Black-Scholes Pricing · Live Option Bot</p>
+            </div>
+            <div style="display: flex; gap: 12px; align-items: center;">
+                <button id="sync-btn" class="btn-sync" title="Check and load downloaded Kaggle data">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+                    Sync Kaggle Data
+                </button>
+                <div class="status-pill">
+                    <span id="status-dot" class="status-dot simulated"></span>
+                    <span id="status-text">Simulated Data Mode</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Top-level Navigation -->
+        <nav class="main-nav">
+            <button class="nav-btn active" data-view="view-backtest" id="nav-backtest">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                Backtest
+            </button>
+            <button class="nav-btn live-nav" data-view="view-live" id="nav-live">
+                <span class="live-dot-nav"></span>
+                Live Trading (Kite)
+            </button>
+        </nav>
+
+        <!-- ════════════════════════════════════════════ -->
+        <!-- VIEW 1: BACKTEST                            -->
+        <!-- ════════════════════════════════════════════ -->
+        <div id="view-backtest" class="main-view active">
+            <div class="dashboard-grid">
+                <!-- Sidebar (Controls) -->
+                <aside class="glass-panel config-sidebar">
+                    <h2>
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary);"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                        Configuration
+                    </h2>
+                    
+                    <form id="backtest-form">
+                        <div class="form-group">
+                            <label for="data-source">Data Source</label>
+                            <select id="data-source" class="form-control">
+                                <option value="YahooFinance">Yahoo Finance (Live ^NSEI)</option>
+                                <option value="Kaggle">Kaggle Dataset (Historical)</option>
+                                <option value="Simulated">Simulated Nifty Data</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="strategy">Strategy</label>
+                            <select id="strategy" class="form-control">
+                                <option value="EMA_Crossover">EMA Crossover</option>
+                                <option value="ORB">Opening Range Breakout (ORB)</option>
+                            </select>
+                        </div>
+
+                        <!-- EMA Strategy Sub-panel -->
+                        <div id="ema-params" class="strategy-subpanel">
+                            <div class="row-inputs">
+                                <div class="form-group">
+                                    <label for="fast-ema">Fast EMA</label>
+                                    <input type="number" id="fast-ema" class="form-control" value="9" min="1" max="100">
+                                </div>
+                                <div class="form-group">
+                                    <label for="slow-ema">Slow EMA</label>
+                                    <input type="number" id="slow-ema" class="form-control" value="21" min="1" max="200">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- ORB Strategy Sub-panel -->
+                        <div id="orb-params" class="strategy-subpanel" style="display: none;">
+                            <div class="form-group">
+                                <label for="orb-minutes">ORB Duration (Minutes)</label>
+                                <select id="orb-minutes" class="form-control">
+                                    <option value="15">15 Minutes</option>
+                                    <option value="30">30 Minutes</option>
+                                    <option value="45">45 Minutes</option>
+                                    <option value="60">60 Minutes</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <hr style="border: 0; border-top: 1px solid var(--panel-border); margin: 16px 0;">
+
+                        <!-- Options Sim Parameters -->
+                        <div class="form-group">
+                            <label for="option-type">Trade Option Type</label>
+                            <select id="option-type" class="form-control">
+                                <option value="CE_PE">CE & PE (Both Directions)</option>
+                                <option value="CE">CE Only (Calls / Bullish)</option>
+                                <option value="PE">PE Only (Puts / Bearish)</option>
+                            </select>
+                        </div>
+
+                        <div class="row-inputs">
+                            <div class="form-group">
+                                <label for="strike-type">Strike Price</label>
+                                <select id="strike-type" class="form-control">
+                                    <option value="ATM">ATM (At-The-Money)</option>
+                                    <option value="ITM">ITM (In-The-Money)</option>
+                                    <option value="OTM">OTM (Out-Of-The-Money)</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="iv">Implied Volatility (IV %)</label>
+                                <input type="number" id="iv" class="form-control" value="16.0" min="5" max="80" step="0.5">
+                            </div>
+                        </div>
+
+                        <div class="row-inputs">
+                            <div class="form-group">
+                                <label for="stop-loss">Stop Loss (Premium %)</label>
+                                <input type="number" id="stop-loss" class="form-control" value="15" min="1" max="90">
+                            </div>
+                            <div class="form-group">
+                                <label for="take-profit">Take Profit (Premium %)</label>
+                                <input type="number" id="take-profit" class="form-control" value="30" min="1" max="300">
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="risk-free">Risk-Free Rate (Annual %)</label>
+                            <input type="number" id="risk-free" class="form-control" value="7.0" min="1" max="15" step="0.1">
+                        </div>
+
+                        <button type="submit" class="btn-primary">RUN BACKTEST</button>
+                    </form>
+                </aside>
+
+                <!-- Main Work Area -->
+                <main>
+                    <!-- Metrics Panel -->
+                    <section class="metrics-row">
+                        <div class="glass-panel metric-card" id="card-pnl">
+                            <span class="label">Net Profit (1 Contract)</span>
+                            <span class="value" id="val-pnl">₹0.00</span>
+                        </div>
+                        <div class="glass-panel metric-card" id="card-winrate">
+                            <span class="label">Win Rate</span>
+                            <span class="value" id="val-winrate">0.0%</span>
+                        </div>
+                        <div class="glass-panel metric-card" id="card-pf">
+                            <span class="label">Profit Factor</span>
+                            <span class="value" id="val-pf">0.00</span>
+                        </div>
+                        <div class="glass-panel metric-card" id="card-dd">
+                            <span class="label">Max Drawdown</span>
+                            <span class="value" id="val-dd" style="color: var(--danger);">0.0%</span>
+                        </div>
+                    </section>
+
+                    <!-- Chart Viewport -->
+                    <section class="glass-panel chart-panel">
+                        <div class="panel-header">
+                            <h3>NIFTY 50 Index Chart (15m Interval)</h3>
+                            <span id="chart-strategy-label" style="font-size: 13px; color: var(--text-muted);">Strategy: EMA (9, 21)</span>
+                        </div>
+                        <div class="chart-container" id="chart-viewport"></div>
+                    </section>
+
+                    <!-- Tabbed Outputs -->
+                    <section class="glass-panel tabs-container">
+                        <div class="tab-headers">
+                            <button class="tab-btn active" data-tab="tab-trades">Trade Log</button>
+                            <button class="tab-btn" data-tab="tab-equity">Equity Curve</button>
+                        </div>
+
+                        <!-- Trades Log Tab -->
+                        <div id="tab-trades" class="tab-content active">
+                            <div class="table-wrapper">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th>ID</th>
+                                            <th>Contract</th>
+                                            <th>Entry Spot</th>
+                                            <th>Entry Premium</th>
+                                            <th>Exit Spot</th>
+                                            <th>Exit Premium</th>
+                                            <th>Exit Reason</th>
+                                            <th>P&L (₹)</th>
+                                            <th>P&L %</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="trades-table-body">
+                                        <tr>
+                                            <td colspan="9" style="text-align: center; color: var(--text-muted); padding: 24px;">
+                                                No backtest executed yet. Run a backtest to see trade logs.
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- Equity Tab -->
+                        <div id="tab-equity" class="tab-content">
+                            <div class="equity-chart-container" id="equity-viewport"></div>
+                        </div>
+                    </section>
+                </main>
+            </div>
+        </div>
+
+        <!-- ════════════════════════════════════════════ -->
+        <!-- VIEW 2: LIVE TRADING (KITE)                -->
+        <!-- ════════════════════════════════════════════ -->
+        <div id="view-live" class="main-view">
+            <!-- Alert container -->
+            <div id="live-alert-container" class="live-alert-container"></div>
+
+            <!-- Bot Running Banner -->
+            <div id="bot-running-banner" class="bot-banner" style="display:none;">
+                <span class="pulse-dot"></span>
+                <span>Trading Bot Active</span>
+                <span id="live-nifty-ltp" class="ltp-badge">—</span>
+                <span style="margin-left:auto;font-size:13px;color:#a69bbd;">Auto square-off at 15:15 IST</span>
+            </div>
+
+            <div class="live-grid">
+
+                <!-- LEFT COLUMN: Auth + Config -->
+                <div class="live-left">
+
+                    <!-- 1. Kite Status Card -->
+                    <div class="glass-panel live-card">
+                        <div class="live-card-header">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                            <h3>Kite Connect Status</h3>
+                            <span id="kite-mode-badge" class="mode-badge paper">📄 Paper Trading</span>
+                        </div>
+                        <div class="status-row">
+                            <div class="status-item">
+                                <span class="live-dot disconnected" id="kite-status-dot"></span>
+                                <span id="kite-status-label">Not connected</span>
+                            </div>
+                            <div class="status-item">
+                                <span class="live-dot idle" id="bot-status-dot"></span>
+                                <span id="bot-status-label">Bot Idle</span>
+                            </div>
+                        </div>
+                        <div class="margin-row">
+                            <span>Available Margin</span>
+                            <b id="live-margin">—</b>
+                        </div>
+                    </div>
+
+                    <!-- 2. API Credentials -->
+                    <div class="glass-panel live-card">
+                        <div class="live-card-header">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                            <h3>API Credentials</h3>
+                        </div>
+                        <div class="form-group">
+                            <label>Kite API Key</label>
+                            <input type="text" id="live-api-key" class="form-control" placeholder="Paste your api_key here">
+                        </div>
+                        <div class="form-group">
+                            <label>Kite API Secret</label>
+                            <input type="password" id="live-api-secret" class="form-control" placeholder="Paste your api_secret here">
+                        </div>
+                        <div class="row-inputs">
+                            <div class="form-group">
+                                <label>Max Daily Loss (₹)</label>
+                                <input type="number" id="max-daily-loss" class="form-control" value="5000" min="500" step="500">
+                            </div>
+                            <div class="form-group">
+                                <label>Lots Per Trade</label>
+                                <input type="number" id="live-lots" class="form-control" value="1" min="1" max="10">
+                            </div>
+                        </div>
+                        <div class="form-group toggle-row">
+                            <label for="paper-mode-toggle">Paper Trading Mode (Safe)</label>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="paper-mode-toggle" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div id="paper-mode-badge" class="mode-badge paper" style="margin-bottom:12px;">📄 PAPER MODE</div>
+                        <button id="save-creds-btn" class="btn-secondary">💾 Save Credentials</button>
+                    </div>
+
+                    <!-- 3. Kite Login -->
+                    <div class="glass-panel live-card">
+                        <div class="live-card-header">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+                            <h3>Daily Login (Required Each Day)</h3>
+                        </div>
+                        <p class="hint-text">Kite Connect requires a fresh login every trading day. Click below to open Kite login, then paste your access token.</p>
+                        <button id="kite-login-btn" class="btn-kite">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                            Login with Kite
+                        </button>
+                        <div class="form-group" style="margin-top:12px;">
+                            <label>Paste Access Token (from callback page)</label>
+                            <div style="display:flex;gap:8px;">
+                                <input type="text" id="access-token-input" class="form-control" placeholder="access_token from callback URL">
+                                <button id="set-token-btn" class="btn-secondary" style="white-space:nowrap;">Set Token</button>
+                            </div>
+                        </div>
+                        <p class="hint-text" style="margin-top:8px;">💡 The token is also auto-set when you log in via the popup window.</p>
+                    </div>
+
+                </div>
+
+                <!-- RIGHT COLUMN: Chart + Bot Controls + Positions -->
+                <div class="live-right">
+
+                    <!-- 4. P&L Dashboard -->
+                    <div class="live-metrics-row">
+                        <div class="live-metric-card">
+                            <span>Daily P&L</span>
+                            <b id="live-daily-pnl" class="pnl-neutral">₹0.00</b>
+                        </div>
+                        <div class="live-metric-card">
+                            <span>Realized P&L</span>
+                            <b id="live-realized-pnl" class="pnl-neutral">₹0.00</b>
+                        </div>
+                        <div class="live-metric-card">
+                            <span>Unrealized P&L</span>
+                            <b id="live-unrealized-pnl" class="pnl-neutral">₹0.00</b>
+                        </div>
+                    </div>
+
+                    <!-- 5. Live Chart -->
+                    <div class="glass-panel live-card">
+                        <div class="live-card-header">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                            <h3>Live Nifty 50 Chart (15m)</h3>
+                            <span id="live-nifty-ltp" class="ltp-display">—</span>
+                        </div>
+                        <div id="live-chart-viewport" class="chart-container"></div>
+                    </div>
+
+                    <!-- 6. Bot Configuration + Controls -->
+                    <div class="glass-panel live-card">
+                        <div class="live-card-header">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                            <h3>Strategy Bot Controls</h3>
+                        </div>
+                        <div class="live-strategy-grid">
+                            <div class="form-group">
+                                <label>Strategy</label>
+                                <select id="live-strategy" class="form-control">
+                                    <option value="EMA_Crossover">EMA Crossover</option>
+                                    <option value="ORB">Opening Range Breakout</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Option Type</label>
+                                <select id="live-option-type" class="form-control">
+                                    <option value="CE_PE">CE & PE</option>
+                                    <option value="CE">CE Only</option>
+                                    <option value="PE">PE Only</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Fast EMA</label>
+                                <input type="number" id="live-fast-ema" class="form-control" value="9" min="1" max="100">
+                            </div>
+                            <div class="form-group">
+                                <label>Slow EMA</label>
+                                <input type="number" id="live-slow-ema" class="form-control" value="21" min="1" max="200">
+                            </div>
+                            <div class="form-group">
+                                <label>ORB Minutes</label>
+                                <select id="live-orb-minutes" class="form-control">
+                                    <option value="15">15m</option>
+                                    <option value="30">30m</option>
+                                    <option value="45">45m</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Strike Type</label>
+                                <select id="live-strike-type" class="form-control">
+                                    <option value="ATM">ATM</option>
+                                    <option value="ITM">ITM</option>
+                                    <option value="OTM">OTM</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Stop Loss %</label>
+                                <input type="number" id="live-stop-loss" class="form-control" value="15" min="1" max="90">
+                            </div>
+                            <div class="form-group">
+                                <label>Take Profit %</label>
+                                <input type="number" id="live-take-profit" class="form-control" value="30" min="1" max="300">
+                            </div>
+                            <div class="form-group">
+                                <label>IV %</label>
+                                <input type="number" id="live-iv" class="form-control" value="16" min="5" max="80" step="0.5">
+                            </div>
+                            <div class="form-group">
+                                <label>Risk-Free Rate %</label>
+                                <input type="number" id="live-rfr" class="form-control" value="7.0" min="1" max="15" step="0.1">
+                            </div>
+                        </div>
+                        <div class="bot-control-row">
+                            <button id="start-bot-btn" class="btn-start-bot">▶ Start Bot</button>
+                            <button id="stop-bot-btn" class="btn-stop-bot" disabled>⏹ Stop Bot</button>
+                        </div>
+                    </div>
+
+                    <!-- 7. Current Position -->
+                    <div class="glass-panel live-card">
+                        <div class="live-card-header">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3zM3 9h18M9 21V9"/></svg>
+                            <h3>Open Position</h3>
+                        </div>
+                        <div id="live-position-panel">
+                            <div class="no-position">
+                                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
+                                <p>No open position</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 8. Today's Orders -->
+                    <div class="glass-panel live-card">
+                        <div class="live-card-header">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+                            <h3>Today's Order Log</h3>
+                        </div>
+                        <div class="table-wrapper">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Time</th>
+                                        <th>Action</th>
+                                        <th>Type</th>
+                                        <th>Symbol</th>
+                                        <th>Spot</th>
+                                        <th>Premium</th>
+                                        <th>Reason</th>
+                                        <th>P&L</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="live-orders-body">
+                                    <tr><td colspan="8" class="empty-row">No orders today</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+        <!-- end view-live -->
+
+    </div>
+
+    <!-- Application Controllers -->
+    <script src="app.js"></script>
+    <script src="kite_live.js"></script>
+    <script>
+        // Top-level navigation switch
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                const viewId = btn.getAttribute('data-view');
+                document.querySelectorAll('.main-view').forEach(v => v.classList.remove('active'));
+                document.getElementById(viewId).classList.add('active');
+                // Initialize live trading charts on first visit
+                if (viewId === 'view-live') {
+                    window.initLiveTrading();
+                }
+            });
+        });
+    </script>
+</body>
+</html>

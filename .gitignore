@@ -1,0 +1,23 @@
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Environment / Secrets — NEVER commit these
+.env
+
+# Kaggle cache (very large)
+~/.cache/kagglehub/
+
+# Editor
+.vscode/
+.idea/
+
+# OS
+desktop.ini
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
